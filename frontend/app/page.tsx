@@ -151,6 +151,7 @@ function TranslatorView({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const lastPredictionAt = useRef(0);
+  const predictionInFlight = useRef(false);
   const [handsInstance, setHandsInstance] = useState<HandsType | null>(null);
 
   const stateRef = useRef({
@@ -270,7 +271,7 @@ function TranslatorView({
     let cancelled = false;
     let frameId = 0;
 
-    handsInstance.onResults(async (results: HandsResults) => {
+    handsInstance.onResults((results: HandsResults) => {
       if (cancelled) return;
 
       const hand = results.multiHandLandmarks?.[0];
@@ -293,24 +294,31 @@ function TranslatorView({
 
       // Rate limit backend requests to avoid network flooding
       const now = performance.now();
-      if (now - lastPredictionAt.current < 280) return;
+      if (now - lastPredictionAt.current < 120) return;
       lastPredictionAt.current = now;
 
       const landmarksArray = hand.flatMap((point) => [point.x, point.y, point.z]);
       const currentMode = stateRef.current.mode;
+      if (predictionInFlight.current) return;
+      predictionInFlight.current = true;
 
-      try {
-        const response = await fetch(apiUrl("/predict"), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ landmarks: landmarksArray, mode: currentMode }),
-        });
-        if (!response.ok) throw new Error("Backend prediction error");
+      void (async () => {
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), 5000);
+        try {
+          const response = await fetch(apiUrl("/predict"), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ landmarks: landmarksArray, mode: currentMode }),
+            signal: controller.signal,
+          });
+          if (!response.ok) throw new Error("Backend prediction error");
 
-        const data = await response.json();
-        const output = data.normalized_output || "";
-        const prediction = data.prediction || "";
-        const confidence = Number(data.confidence ?? 0);
+          const data = await response.json();
+          if (cancelled || currentMode !== stateRef.current.mode) return;
+          const output = data.normalized_output || "";
+          const prediction = data.prediction || "";
+          const confidence = Number(data.confidence ?? 0);
 
         // Strict mode verification: predictions not matching active mode must be ignored completely
         let isValidForMode = false;
@@ -327,60 +335,60 @@ function TranslatorView({
           isValidForMode = wordPhrases.has(output.toUpperCase());
         }
 
-        if (isValidForMode) {
-          setDetected({
-            label: output || String(prediction).toUpperCase(),
-            output,
-            confidence,
-          });
+          if (isValidForMode) {
+            setDetected({
+              label: output || String(prediction).toUpperCase(),
+              output,
+              confidence,
+            });
 
-          setRollingBuffer((prev) => {
-            const next = [...prev, output];
-            if (next.length > 10) next.shift();
+            setRollingBuffer((prev) => {
+              const next = [...prev, output];
+              if (next.length > 10) next.shift();
 
-            const stable = getMajorityVote(next);
-            const currentCommitted = stateRef.current.committedGesture;
-            const currentConfirming = stateRef.current.confirmingGesture;
+              const stable = getMajorityVote(next);
+              const currentCommitted = stateRef.current.committedGesture;
+              const currentConfirming = stateRef.current.confirmingGesture;
 
-            if (stable) {
-              if (currentCommitted !== null) {
-                if (stable !== currentCommitted) {
-                  // Unlock when user transitions to a new gesture
-                  setCommittedGesture(null);
-                }
-              } else {
-                if (stable !== currentConfirming) {
+              if (stable) {
+                if (currentCommitted !== null) {
+                  if (stable !== currentCommitted) {
+                    setCommittedGesture(null);
+                  }
+                } else if (stable !== currentConfirming) {
                   setConfirmingGesture(stable);
                   setConfirmingOutput(output);
                   setConfirmingDuration(getConfirmationDuration(confidence));
                   setProgress(0);
                 }
+              } else {
+                setConfirmingGesture(null);
+                setConfirmingOutput(null);
+                setProgress(0);
               }
-            } else {
-              // Cancel confirmation if predictions become unstable
+
+              return next;
+            });
+          } else {
+            setDetected({ label: "", output: "", confidence: 0 });
+            setRollingBuffer((prev) => {
+              const next = [...prev, ""];
+              if (next.length > 10) next.shift();
               setConfirmingGesture(null);
               setConfirmingOutput(null);
               setProgress(0);
-            }
-
-            return next;
-          });
-        } else {
-          // Predictions that do not belong to the active mode must never start confirmation, commit, or show in UI
-          setDetected({ label: "", output: "", confidence: 0 });
-          setRollingBuffer((prev) => {
-            const next = [...prev, ""];
-            if (next.length > 10) next.shift();
-            setConfirmingGesture(null);
-            setConfirmingOutput(null);
-            setProgress(0);
-            return next;
-          });
+              return next;
+            });
+          }
+        } catch (err) {
+          if (!(err instanceof DOMException && err.name === "AbortError")) {
+            console.error("Prediction failed:", err);
+          }
+        } finally {
+          window.clearTimeout(timeoutId);
+          predictionInFlight.current = false;
         }
-
-      } catch (err) {
-        console.error("Prediction failed:", err);
-      }
+      })();
     });
 
     const loop = async () => {
@@ -399,6 +407,7 @@ function TranslatorView({
 
     return () => {
       cancelled = true;
+      predictionInFlight.current = false;
       cancelAnimationFrame(frameId);
     };
   }, [handsInstance, cameraState, setDetected]);
