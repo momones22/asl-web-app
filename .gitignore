@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Backend runtime data
+backend/data/*.sqlite3
+backend/data/*.sqlite3-*
+backend/*.sqlite3
+backend/*.sqlite3-*
+backend/*.log
+
+# Frontend
+frontend/node_modules/
+frontend/.next/
+frontend/.vercel/
+frontend/*.log
+frontend/.env.local
+
+# Environment and editor files
+.env
+.env.*
+!.env.example
+.DS_Store
+.vscode/
+.idea/

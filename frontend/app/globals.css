@@ -1,0 +1,44 @@
+@import "tw-animate-css";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+.dark {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(circle at top left, rgba(118, 87, 232, 0.08), transparent 26rem),
+    #f7f8fb;
+  color: #111827;
+}
+
+.dark body {
+  background:
+    radial-gradient(circle at top left, rgba(118, 87, 232, 0.12), transparent 26rem),
+    #0d111a;
+  color: #f8fafc;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+.camera-corner {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  border-color: rgba(255, 255, 255, 0.9);
+}
