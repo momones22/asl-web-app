@@ -6,6 +6,7 @@
 
 - Restored notebook-compatible Number Mode interpretation for O/0, X/1, V/U/2, B/4, and W/6, plus the required S/2 classifier overlap.
 - Kept Letter Mode output and model confidence unchanged.
+- Normalized MediaPipe's CommonJS/default export shape so Hands initializes reliably in the Next.js browser bundle.
 
 ### Improved
 

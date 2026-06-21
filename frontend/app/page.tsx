@@ -50,6 +50,47 @@ interface Landmark {
   z: number;
 }
 
+type HandsConstructor = new (config: { locateFile: (file: string) => string }) => HandsType;
+
+async function loadHandsConstructor(): Promise<HandsConstructor> {
+  const packageModule = await import("@mediapipe/hands") as unknown as Record<string, unknown>;
+  const candidates: unknown[] = [packageModule];
+  for (const key of ["default", "module.exports"]) {
+    const value = packageModule[key];
+    if (value) candidates.push(value);
+    if (value && typeof value === "object") {
+      const nested = value as Record<string, unknown>;
+      if (nested.default) candidates.push(nested.default);
+      if (nested["module.exports"]) candidates.push(nested["module.exports"]);
+    }
+  }
+  for (const candidate of candidates) {
+    if (candidate && typeof candidate === "object") {
+      const constructor = (candidate as { Hands?: unknown }).Hands;
+      if (typeof constructor === "function") return constructor as HandsConstructor;
+    }
+  }
+
+  const mediaPipeWindow = window as typeof window & { Hands?: HandsConstructor };
+  if (mediaPipeWindow.Hands) return mediaPipeWindow.Hands;
+
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>("script[data-mediapipe-hands]");
+    const script = existing ?? document.createElement("script");
+    const onLoad = () => mediaPipeWindow.Hands
+      ? resolve(mediaPipeWindow.Hands)
+      : reject(new Error("MediaPipe Hands constructor is unavailable."));
+    script.addEventListener("load", onLoad, { once: true });
+    script.addEventListener("error", () => reject(new Error("MediaPipe Hands script failed to load.")), { once: true });
+    if (!existing) {
+      script.src = "/mediapipe/hands/hands.js";
+      script.async = true;
+      script.dataset.mediapipeHands = "true";
+      document.head.appendChild(script);
+    }
+  });
+}
+
 function getConfirmationDuration(confidence: number): number {
   if (confidence >= 95) return 800; // 0.8 seconds
   if (confidence >= 90) return 1200; // 1.2 seconds
@@ -227,7 +268,7 @@ function TranslatorView({
 
     async function init() {
       try {
-        const { Hands } = await import("@mediapipe/hands");
+        const Hands = await loadHandsConstructor();
         hands = new Hands({
           locateFile: (file: string) => `/mediapipe/hands/${file}`,
         });
