@@ -85,7 +85,7 @@ def init_db() -> None:
         conn.execute("DELETE FROM learn_asl_items")
         
         learn_items = []
-        # 1. Alphabet: A-Z (assets are repository-local dataset samples)
+        # 1. Alphabet: A-Z (high-resolution open Gallaudet-derived glyphs)
         for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
             learn_items.append(
                 (
@@ -93,11 +93,10 @@ def init_db() -> None:
                     letter,
                     f"Alphabet Character {letter}",
                     f"Hand gesture for the ASL letter {letter}.",
-                    f"/learn-asl/{letter}_test.jpg",
+                    f"/learn-asl/hires/alphabet/{letter}.png",
                 )
             )
         # 2. Numbers: 0-9
-        number_asset = {"0": "O", "1": "X", "2": "V", "4": "B", "6": "W"}
         for number in range(10):
             learn_items.append(
                 (
@@ -105,7 +104,7 @@ def init_db() -> None:
                     str(number),
                     f"Number {number}",
                     f"Hand gesture for the ASL number {number}.",
-                    f"/learn-asl/{number_asset[str(number)]}_test.jpg" if str(number) in number_asset else None,
+                    f"/learn-asl/hires/numbers/{number}.png",
                 )
             )
 
@@ -116,8 +115,8 @@ def init_db() -> None:
                     "Phrases" if " " in word else "Words",
                     word,
                     word.title(),
-                    f"Trained ASL word or phrase: {word.title()}.",
-                    None,
+                    f"Fingerspelling reference for the trained {('phrase' if ' ' in word else 'word')} label: {word.title()}.",
+                    f"/learn-asl/hires/{'phrases' if ' ' in word else 'words'}/{word.lower().replace(' ', '-')}.png",
                 )
             )
 

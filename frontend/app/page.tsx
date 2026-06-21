@@ -241,6 +241,7 @@ function TranslatorView({
       await videoRef.current.play();
     } catch (err) {
       const error = err as DOMException;
+      if (error.name === "AbortError") return;
       console.error("Camera access error:", error);
       setCameraError(
         error.name === "NotAllowedError"
@@ -1132,7 +1133,7 @@ function LearnAslView() {
   const visible = useMemo(() => items.filter((item) => item.category === category), [items, category]);
 
   return (
-    <SimpleView title="Learn ASL" subtitle="Browse representative images from the project’s existing ASL assets.">
+    <SimpleView title="Learn ASL" subtitle="Browse high-resolution alphabet, number, and fingerspelling references.">
       <div className="mb-5 flex flex-wrap gap-2">
         {["Alphabet", "Numbers", "Phrases", "Words"].map((item) => (
           <button
@@ -1153,6 +1154,9 @@ function LearnAslView() {
           <LearnAslCard key={item.id} item={item} />
         ))}
       </div>
+      <p className="mt-5 text-xs leading-relaxed text-slate-400 dark:text-slate-600">
+        Open glyph media derived from the public-domain Gallaudet chart via the MIT-licensed dxiv/gloss project. Word and phrase cards show fingerspelling sequences, not lexical-sign motion.
+      </p>
     </SimpleView>
   );
 }
@@ -1170,7 +1174,7 @@ function LearnAslCard({ item }: { item: LearnAslItem }) {
             alt={`${item.category} ${item.label} ASL gesture`}
             fill
             sizes="(min-width: 1280px) 20vw, (min-width: 640px) 45vw, 90vw"
-            className="object-cover"
+            className="object-contain p-2"
             onError={() => setImageFailed(true)}
           />
         ) : (
