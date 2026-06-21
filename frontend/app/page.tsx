@@ -1,11 +1,13 @@
 "use client";
 
 import { motion } from "framer-motion";
+import Image from "next/image";
 import {
   ArrowUpRight,
   Camera,
   Check,
   Copy,
+  Hand,
   RotateCcw,
   Sparkles,
   Trash2,
@@ -46,6 +48,47 @@ interface Landmark {
   x: number;
   y: number;
   z: number;
+}
+
+type HandsConstructor = new (config: { locateFile: (file: string) => string }) => HandsType;
+
+async function loadHandsConstructor(): Promise<HandsConstructor> {
+  const packageModule = await import("@mediapipe/hands") as unknown as Record<string, unknown>;
+  const candidates: unknown[] = [packageModule];
+  for (const key of ["default", "module.exports"]) {
+    const value = packageModule[key];
+    if (value) candidates.push(value);
+    if (value && typeof value === "object") {
+      const nested = value as Record<string, unknown>;
+      if (nested.default) candidates.push(nested.default);
+      if (nested["module.exports"]) candidates.push(nested["module.exports"]);
+    }
+  }
+  for (const candidate of candidates) {
+    if (candidate && typeof candidate === "object") {
+      const constructor = (candidate as { Hands?: unknown }).Hands;
+      if (typeof constructor === "function") return constructor as HandsConstructor;
+    }
+  }
+
+  const mediaPipeWindow = window as typeof window & { Hands?: HandsConstructor };
+  if (mediaPipeWindow.Hands) return mediaPipeWindow.Hands;
+
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>("script[data-mediapipe-hands]");
+    const script = existing ?? document.createElement("script");
+    const onLoad = () => mediaPipeWindow.Hands
+      ? resolve(mediaPipeWindow.Hands)
+      : reject(new Error("MediaPipe Hands constructor is unavailable."));
+    script.addEventListener("load", onLoad, { once: true });
+    script.addEventListener("error", () => reject(new Error("MediaPipe Hands script failed to load.")), { once: true });
+    if (!existing) {
+      script.src = "/mediapipe/hands/hands.js";
+      script.async = true;
+      script.dataset.mediapipeHands = "true";
+      document.head.appendChild(script);
+    }
+  });
 }
 
 function getConfirmationDuration(confidence: number): number {
@@ -198,6 +241,7 @@ function TranslatorView({
       await videoRef.current.play();
     } catch (err) {
       const error = err as DOMException;
+      if (error.name === "AbortError") return;
       console.error("Camera access error:", error);
       setCameraError(
         error.name === "NotAllowedError"
@@ -225,7 +269,7 @@ function TranslatorView({
 
     async function init() {
       try {
-        const { Hands } = await import("@mediapipe/hands");
+        const Hands = await loadHandsConstructor();
         hands = new Hands({
           locateFile: (file: string) => `/mediapipe/hands/${file}`,
         });
@@ -466,17 +510,23 @@ function TranslatorView({
 
   // Handle word suggestions
   useEffect(() => {
+    let active = true;
     const timer = window.setTimeout(() => {
-      getSuggestions(currentText || sentence, 4)
-        .then(setSuggestions)
-        .catch(() => setSuggestions([]));
-    }, 200);
-    return () => window.clearTimeout(timer);
+      getSuggestions(currentText, sentence, 8)
+        .then((next) => { if (active) setSuggestions(next); })
+        .catch(() => { if (active) setSuggestions([]); });
+    }, 120);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
   }, [currentText, sentence]);
 
   const addSuggestion = async (value: string) => {
-    setSentence(value);
-    await saveHistory(value);
+    const completed = [sentence.trim(), value].filter(Boolean).join(" ").replace(/\s+/g, " ");
+    setSentence(completed);
+    setCurrentText("");
+    await saveHistory(completed);
   };
 
   const speak = () => {
@@ -501,16 +551,16 @@ function TranslatorView({
   }, [cameraState, mediaPipeReady, hasHand, committedGesture, isCommittedFlashing, confirmingGesture]);
 
   return (
-    <div>
-      <header className="mb-6">
+    <div className="min-w-0">
+      <header className="mb-3">
         <h1 className="text-2xl font-bold tracking-normal sm:text-3xl">
           <span className="text-brand-600">ASL</span> Translator
         </h1>
-        <p className="mt-1 text-slate-500 dark:text-slate-400">Real-time ASL to Text</p>
+        <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">Real-time ASL to Text</p>
       </header>
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(340px,0.9fr)]">
-        <div className="xl:col-start-1 xl:row-start-1">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-3">
+        <div className="min-w-0 lg:col-span-2">
           <CameraPanel
             videoRef={videoRef}
             cameraState={cameraState}
@@ -529,13 +579,16 @@ function TranslatorView({
           />
         </div>
 
-        <div className="grid gap-5 lg:grid-cols-2 xl:col-start-2 xl:row-start-1 xl:grid-cols-1">
+        <div className="min-w-0">
           <DetectedCard
             hasHand={hasHand}
             detected={detected}
             recognitionState={recognitionState}
             progress={progress}
           />
+        </div>
+
+        <div className="min-w-0">
           <CurrentWordCard
             currentText={currentText}
             setCurrentText={setCurrentText}
@@ -543,14 +596,17 @@ function TranslatorView({
             setMode={setMode}
             insertText={insertText}
           />
-          <SuggestionsCard suggestions={suggestions} onSelect={addSuggestion} />
         </div>
 
-        <div className="xl:col-start-1 xl:row-start-2">
+        <div className="min-w-0">
           <ConversationCard sentence={sentence} setSentence={setSentence} speak={speak} />
         </div>
 
-        <div className="xl:col-start-2 xl:row-start-2">
+        <div className="min-w-0">
+          <SuggestionsCard suggestions={suggestions} onSelect={addSuggestion} />
+        </div>
+
+        <div className="min-w-0 lg:col-span-3">
           <QuickPhrasesCard onSelect={(value) => { setSentence(value); saveHistory(value); }} />
         </div>
       </div>
@@ -582,7 +638,7 @@ function CameraPanel({
   onStartCamera: () => void;
 }) {
   return (
-    <section className="relative w-full aspect-[4/3] overflow-hidden rounded-[8px] bg-slate-300 shadow-sm dark:bg-slate-900 max-w-full">
+    <section className="relative aspect-video w-full max-w-full overflow-hidden rounded-[8px] bg-slate-300 shadow-sm dark:bg-slate-900 lg:h-[240px] 2xl:h-[300px]">
       <video
         ref={videoRef}
         autoPlay
@@ -751,7 +807,7 @@ function DetectedCard({
 }) {
   if (!hasHand) {
     return (
-      <Card className="flex flex-col justify-center items-center h-[185px] text-center border-dashed border-2 border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/10">
+      <Card className="flex min-h-[200px] flex-col items-center justify-center border-2 border-dashed border-slate-200 bg-slate-50/50 text-center dark:border-slate-800 dark:bg-slate-900/10 lg:h-[240px] 2xl:h-[300px]">
         <div className="text-lg font-semibold text-slate-400 dark:text-slate-500 animate-pulse">
           Waiting for hand...
         </div>
@@ -763,7 +819,7 @@ function DetectedCard({
   }
 
   return (
-    <Card className="h-[185px] flex flex-col justify-between">
+    <Card className="flex min-h-[200px] flex-col justify-between lg:h-[240px] 2xl:h-[300px]">
       <div>
         <h2 className="font-semibold text-sm text-slate-500 dark:text-slate-400">Detected Letter</h2>
         <div className="mt-2 flex items-center justify-between gap-4">
@@ -822,7 +878,7 @@ function CurrentWordCard({
   };
 
   return (
-    <Card className="flex flex-col justify-between">
+    <Card className="flex flex-col justify-between lg:h-[220px]">
       <div>
         <div className="mb-2 flex items-center justify-between">
           <h2 className="font-semibold text-sm text-slate-500 dark:text-slate-400">Current Word</h2>
@@ -890,11 +946,11 @@ function CurrentWordCard({
 
 function SuggestionsCard({ suggestions, onSelect }: { suggestions: Suggestion[]; onSelect: (value: string) => void }) {
   return (
-    <Card>
+    <Card className="lg:h-[220px]">
       <div className="mb-4 flex items-center justify-between">
         <h2 className="font-semibold text-sm text-slate-500 dark:text-slate-400">Smart Suggestions</h2>
       </div>
-      <div className="space-y-2.5">
+      <div className="grid max-h-36 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-1 2xl:max-h-64">
         {suggestions.length === 0 ? (
           <div className="text-xs text-slate-400 dark:text-slate-600 italic py-4 text-center">
             No suggestions available. Start signing...
@@ -904,7 +960,7 @@ function SuggestionsCard({ suggestions, onSelect }: { suggestions: Suggestion[];
             <button
               key={suggestion.value}
               onClick={() => onSelect(suggestion.value)}
-              className="flex h-11 w-full items-center justify-between rounded-[8px] bg-slate-50 px-4 text-left text-sm transition hover:bg-brand-50 dark:bg-slate-900 dark:hover:bg-brand-500/15 border border-slate-100 dark:border-slate-900 hover:border-brand-200"
+              className="flex h-10 w-full items-center justify-between rounded-[8px] border border-slate-100 bg-slate-50 px-3 text-left text-sm transition hover:border-brand-200 hover:bg-brand-50 dark:border-slate-900 dark:bg-slate-900 dark:hover:bg-brand-500/15"
             >
               <span className="flex items-center gap-3">
                 <ArrowUpRight size={18} className="text-brand-600" />
@@ -932,12 +988,12 @@ function ConversationCard({
   const save = () => saveHistory(sentence);
 
   return (
-    <Card>
-      <div className="mb-6 flex items-center justify-between">
+    <Card className="lg:h-[220px] lg:overflow-y-auto">
+      <div className="mb-3 flex items-center justify-between">
         <h2 className="font-semibold text-slate-500 dark:text-slate-400">Conversation / Sentence</h2>
         <button onClick={() => setSentence("")} className="text-sm text-slate-500 hover:text-brand-600 transition">Clear All</button>
       </div>
-      <div className="min-h-12 break-words text-3xl font-bold tracking-normal sm:text-4xl h-auto">
+      <div className="min-h-10 break-words text-2xl font-bold tracking-normal sm:text-3xl h-auto">
         {sentence ? (
           sentence.split(" ").map((word, index) => (
             <span key={`${word}-${index}`} className={index === sentence.split(" ").length - 1 ? "text-brand-600" : ""}>
@@ -951,7 +1007,7 @@ function ConversationCard({
         )}
         <span className="inline-block h-8 w-0.5 translate-y-1 bg-slate-900 dark:bg-slate-100 animate-pulse" />
       </div>
-      <div className="mt-8 flex flex-wrap gap-3">
+      <div className="mt-4 flex flex-wrap gap-2">
         <ActionButton icon={Trash2} label="Clear" onClick={() => setSentence("")} />
         <ActionButton icon={Undo2} label="Backspace" onClick={() => setSentence((value) => value.slice(0, -1))} />
         <ActionButton icon={Copy} label="Copy" onClick={copy} />
@@ -966,7 +1022,7 @@ function ActionButton({ icon: Icon, label, onClick }: { icon: React.ElementType;
   return (
     <button
       onClick={onClick}
-      className="flex h-12 min-w-32 flex-1 items-center justify-center gap-2 rounded-[8px] border border-brand-400 px-5 font-medium text-slate-800 transition hover:bg-brand-50 dark:text-slate-100 dark:hover:bg-brand-500/15"
+      className="flex h-10 min-w-24 flex-1 items-center justify-center gap-2 rounded-[8px] border border-brand-400 px-3 text-sm font-medium text-slate-800 transition hover:bg-brand-50 dark:text-slate-100 dark:hover:bg-brand-500/15"
     >
       <Icon size={18} />
       {label}
@@ -977,7 +1033,7 @@ function ActionButton({ icon: Icon, label, onClick }: { icon: React.ElementType;
 function QuickPhrasesCard({ onSelect }: { onSelect: (value: string) => void }) {
   const phrases = ["Good Morning", "Thank You", "I Need Help", "How Are You?", "Where Is The Bathroom?", "I Don't Understand"];
   return (
-    <Card>
+    <Card className="lg:min-h-[92px]">
       <div className="mb-4 flex items-center justify-between">
         <h2 className="font-semibold text-sm text-slate-500 dark:text-slate-400">Quick Phrases</h2>
       </div>
@@ -1077,9 +1133,9 @@ function LearnAslView() {
   const visible = useMemo(() => items.filter((item) => item.category === category), [items, category]);
 
   return (
-    <SimpleView title="Learn ASL" subtitle="Browse alphabet, number, and trained word gestures.">
+    <SimpleView title="Learn ASL" subtitle="Browse high-resolution alphabet, number, and fingerspelling references.">
       <div className="mb-5 flex flex-wrap gap-2">
-        {["Alphabet", "Numbers", "Words"].map((item) => (
+        {["Alphabet", "Numbers", "Phrases", "Words"].map((item) => (
           <button
             key={item}
             onClick={() => setCategory(item)}
@@ -1098,30 +1154,42 @@ function LearnAslView() {
           <LearnAslCard key={item.id} item={item} />
         ))}
       </div>
+      <p className="mt-5 text-xs leading-relaxed text-slate-400 dark:text-slate-600">
+        Open glyph media derived from the public-domain Gallaudet chart via the MIT-licensed dxiv/gloss project. Word and phrase cards show fingerspelling sequences, not lexical-sign motion.
+      </p>
     </SimpleView>
   );
 }
 
 function LearnAslCard({ item }: { item: LearnAslItem }) {
-  const imageSrc = useMemo(() => {
-    const cat = item.category.toLowerCase();
-    const lbl = item.label.replace(/\s+/g, "_");
-    return `/asl/${cat}/${lbl}.jpg`;
-  }, [item.category, item.label]);
+  const [imageFailed, setImageFailed] = useState(false);
+  const imageSrc = item.image_path;
 
   return (
     <Card className="flex flex-col h-full justify-between">
-      <div className="mb-4 grid aspect-video place-items-center overflow-hidden rounded-[8px] border border-slate-200/60 dark:border-slate-850 bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-950">
-        <div className="flex flex-col items-center justify-center text-center p-4">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-600">Placeholder Image</span>
-          <span className="text-[9px] font-mono text-slate-500 dark:text-slate-400 mt-1.5 break-all px-2 select-all">
-            /public{imageSrc}
-          </span>
-        </div>
+      <div className="relative mb-4 grid aspect-video place-items-center overflow-hidden rounded-[8px] border border-slate-200/60 bg-gradient-to-br from-slate-50 to-slate-100 dark:border-slate-800 dark:from-slate-900 dark:to-slate-950">
+        {imageSrc && !imageFailed ? (
+          <Image
+            src={imageSrc}
+            alt={`${item.category} ${item.label} ASL gesture`}
+            fill
+            sizes="(min-width: 1280px) 20vw, (min-width: 640px) 45vw, 90vw"
+            className="object-contain p-2"
+            onError={() => setImageFailed(true)}
+          />
+        ) : (
+          <div className="flex flex-col items-center justify-center p-4 text-center">
+            <Hand className="mb-2 text-slate-300 dark:text-slate-700" size={30} />
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-600">Image unavailable</span>
+          </div>
+        )}
       </div>
       <div className="flex-1 flex flex-col justify-between">
         <div>
-          <div className="text-xl font-bold">{item.label}</div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xl font-bold">{item.label}</div>
+            <span className="rounded-full bg-brand-50 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-brand-700 dark:bg-brand-500/15 dark:text-brand-200">{item.category}</span>
+          </div>
           <div className="mt-1 text-sm font-medium text-brand-600 dark:text-brand-400">{item.meaning}</div>
         </div>
         <p className="mt-3 text-xs text-slate-500 dark:text-slate-400 line-clamp-3 leading-relaxed">{item.description}</p>

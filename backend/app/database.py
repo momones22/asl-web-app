@@ -85,7 +85,7 @@ def init_db() -> None:
         conn.execute("DELETE FROM learn_asl_items")
         
         learn_items = []
-        # 1. Alphabet: A-Z + SPACE
+        # 1. Alphabet: A-Z (high-resolution open Gallaudet-derived glyphs)
         for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
             learn_items.append(
                 (
@@ -93,19 +93,9 @@ def init_db() -> None:
                     letter,
                     f"Alphabet Character {letter}",
                     f"Hand gesture for the ASL letter {letter}.",
-                    f"/learn-asl/{letter}_test.jpg",
+                    f"/learn-asl/hires/alphabet/{letter}.png",
                 )
             )
-        learn_items.append(
-            (
-                "Alphabet",
-                "SPACE",
-                "Space Character",
-                "Hand gesture for space (pause between words).",
-                None,
-            )
-        )
-
         # 2. Numbers: 0-9
         for number in range(10):
             learn_items.append(
@@ -114,19 +104,19 @@ def init_db() -> None:
                     str(number),
                     f"Number {number}",
                     f"Hand gesture for the ASL number {number}.",
-                    None,
+                    f"/learn-asl/hires/numbers/{number}.png",
                 )
             )
 
-        # 3. Phrases / Words
+        # 3. Phrases / Words supported by the trained model
         for word in ["HELLO", "GOOD", "GOOD MORNING", "PLEASE", "YES", "NO", "BYE", "PROJECT", "PARDON", "WHATS UP", "LITTLE BIT"]:
             learn_items.append(
                 (
-                    "Words",
+                    "Phrases" if " " in word else "Words",
                     word,
                     word.title(),
-                    f"Trained ASL word or phrase: {word.title()}.",
-                    None,
+                    f"Fingerspelling reference for the trained {('phrase' if ' ' in word else 'word')} label: {word.title()}.",
+                    f"/learn-asl/hires/{'phrases' if ' ' in word else 'words'}/{word.lower().replace(' ', '-')}.png",
                 )
             )
 
@@ -138,4 +128,3 @@ def init_db() -> None:
             """,
             learn_items,
         )
-

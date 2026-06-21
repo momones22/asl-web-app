@@ -145,7 +145,9 @@ def predict(payload: LandmarkPredictionRequest) -> PredictionResponse:
 
 @app.post("/suggest-word", response_model=SuggestionResponse)
 def suggest_word(payload: SuggestWordRequest) -> SuggestionResponse:
-    return SuggestionResponse(suggestions=suggest(payload.text, payload.limit))
+    return SuggestionResponse(
+        suggestions=suggest(payload.text, payload.limit, payload.current_word, payload.sentence)
+    )
 
 
 @app.get("/suggest-sentence", response_model=SuggestionResponse)

@@ -16,8 +16,10 @@ class PredictionResponse(BaseModel):
 
 
 class SuggestWordRequest(BaseModel):
-    text: str = Field(..., min_length=1, max_length=1000)
-    limit: int = Field(5, ge=1, le=10)
+    text: str = Field("", max_length=1000)
+    current_word: str = Field("", max_length=100)
+    sentence: str = Field("", max_length=1000)
+    limit: int = Field(8, ge=1, le=10)
 
 
 class Suggestion(BaseModel):
