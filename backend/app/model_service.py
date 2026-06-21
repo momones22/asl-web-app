@@ -7,43 +7,17 @@ import numpy as np
 from .config import LABEL_ENCODER_PATH, LABEL_ENCODER_SHA256, MODEL_PATH, MODEL_SHA256
 
 
-ALPHABET_MAP = {
-    **{letter: letter.upper() for letter in "abcdefghijklmnopqrstuvwxyz"},
-    "0": "O",
-    "space": " ",
-    "NULL": "",
-    "hello": "HELLO",
-    "good": "GOOD",
-    "good morning": "GOOD MORNING",
-    "bye": "BYE",
-    "yes": "YES",
-    "no": "NO",
-    "please": "PLEASE",
-    "project": "PROJECT",
-    "whats up": "WHATS UP",
-    "little bit": "LITTLE BIT",
-    "pardon": "PARDON",
-}
-
-NUMBER_MAP = {
-    "0": "0",
+# Single source of truth for labels whose hand shape has a numeric meaning.
+# O/X/V/U/B/W mirror Version 2/RealTime.ipynb; S is retained as a required
+# compatibility overlap for the deployed classifier.
+AMBIGUOUS_GESTURES = {
     "o": "0",
-    "1": "1",
     "x": "1",
-    "2": "2",
     "v": "2",
     "u": "2",
-    "3": "3",
-    "4": "4",
+    "s": "2",
     "b": "4",
-    "5": "5",
-    "6": "6",
     "w": "6",
-    "7": "7",
-    "8": "8",
-    "9": "9",
-    "space": " ",
-    "NULL": "",
 }
 
 WORD_LABELS = {
@@ -98,25 +72,24 @@ class ModelService:
         return label, normalized, confidence
 
     def normalize_label(self, label: str, mode: str) -> str:
-            lab = str(label).strip()
-            low = lab.lower()
+        lab = str(label).strip()
+        low = lab.lower()
 
-            if mode == "numbers":
-                # Strict: accept only explicit numeric labels (0-9)
-                if low.isdigit() and len(low) == 1:
-                    return NUMBER_MAP.get(low, low)
-                return ""
+        if mode == "numbers":
+            if low.isdigit() and len(low) == 1:
+                return low
+            return AMBIGUOUS_GESTURES.get(low, "")
 
-            if mode == "words":
-                # Strict: accept only trained word labels
-                return lab.upper() if low in WORD_LABELS else ""
+        if mode == "words":
+            return lab.upper() if low in WORD_LABELS else ""
 
-            # Alphabet mode: strict A-Z and SPACE only. Reject numeric or phrase labels.
-            if low == "space":
-                return " "
-            if len(low) == 1 and low.isalpha():
-                return low.upper()
-            return ""
+        if low == "space":
+            return " "
+        if low == "0":
+            return "O"
+        if len(low) == 1 and low.isalpha():
+            return low.upper()
+        return ""
 
     def _confidence(self, features: np.ndarray) -> float:
         if hasattr(self.model, "predict_proba"):

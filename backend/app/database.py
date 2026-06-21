@@ -85,7 +85,7 @@ def init_db() -> None:
         conn.execute("DELETE FROM learn_asl_items")
         
         learn_items = []
-        # 1. Alphabet: A-Z + SPACE
+        # 1. Alphabet: A-Z (assets are repository-local dataset samples)
         for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
             learn_items.append(
                 (
@@ -96,17 +96,8 @@ def init_db() -> None:
                     f"/learn-asl/{letter}_test.jpg",
                 )
             )
-        learn_items.append(
-            (
-                "Alphabet",
-                "SPACE",
-                "Space Character",
-                "Hand gesture for space (pause between words).",
-                None,
-            )
-        )
-
         # 2. Numbers: 0-9
+        number_asset = {"0": "O", "1": "X", "2": "V", "4": "B", "6": "W"}
         for number in range(10):
             learn_items.append(
                 (
@@ -114,15 +105,15 @@ def init_db() -> None:
                     str(number),
                     f"Number {number}",
                     f"Hand gesture for the ASL number {number}.",
-                    None,
+                    f"/learn-asl/{number_asset[str(number)]}_test.jpg" if str(number) in number_asset else None,
                 )
             )
 
-        # 3. Phrases / Words
+        # 3. Phrases / Words supported by the trained model
         for word in ["HELLO", "GOOD", "GOOD MORNING", "PLEASE", "YES", "NO", "BYE", "PROJECT", "PARDON", "WHATS UP", "LITTLE BIT"]:
             learn_items.append(
                 (
-                    "Words",
+                    "Phrases" if " " in word else "Words",
                     word,
                     word.title(),
                     f"Trained ASL word or phrase: {word.title()}.",
@@ -138,4 +129,3 @@ def init_db() -> None:
             """,
             learn_items,
         )
-

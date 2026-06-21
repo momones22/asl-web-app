@@ -37,11 +37,11 @@ function ShellInner({
 
   return (
     <main className="min-h-screen p-3 text-slate-950 dark:text-slate-50 lg:p-5">
-      <div className="mx-auto flex min-h-[calc(100vh-24px)] max-w-[1500px] overflow-hidden rounded-[8px] border border-white/80 bg-white/82 shadow-soft backdrop-blur dark:border-slate-800 dark:bg-slate-950/82">
+      <div className="mx-auto flex min-h-[calc(100vh-24px)] max-w-[1500px] overflow-hidden rounded-[8px] border border-white/80 bg-white/82 shadow-soft backdrop-blur dark:border-slate-800 dark:bg-slate-950/82 lg:min-h-[calc(100vh-40px)]">
         <Sidebar activeView={activeView} setActiveView={setActiveView} />
         <section className="flex min-w-0 flex-1 flex-col">
           <MobileHeader onOpen={() => setOpen(true)} />
-          <div className="min-w-0 flex-1 px-4 py-4 sm:px-6 lg:px-8 lg:py-7">{children}</div>
+          <div className="min-w-0 flex-1 px-4 py-4 sm:px-6 lg:px-8 lg:py-5">{children}</div>
         </section>
       </div>
       {open && (

@@ -34,12 +34,12 @@ export type LearnAslItem = {
   image_path?: string | null;
 };
 
-export async function getSuggestions(text: string, limit = 5): Promise<Suggestion[]> {
-  if (!text.trim()) return [];
+export async function getSuggestions(currentWord: string, sentence: string, limit = 8): Promise<Suggestion[]> {
+  if (!currentWord.trim() && !sentence.trim()) return [];
   const response = await fetch(apiUrl("/suggest-word"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, limit }),
+    body: JSON.stringify({ text: currentWord || sentence, current_word: currentWord, sentence, limit }),
   });
   if (!response.ok) return [];
   const data = await response.json();
